@@ -22,7 +22,6 @@ const dataCurta = d => fmt({ day: 'numeric', month: 'long' }, d);
 const sem = i => fmt({ weekday: 'short' }, new Date(2024, 0, 1 + i)).replace('.', '');
 const faixa = (a, b) => new Intl.DateTimeFormat(loc(), { day: 'numeric', month: a.slice(0, 7) === b.slice(0, 7) ? 'long' : 'short' }).formatRange(L.deIso(a), L.deIso(b)).replace(/\./g, '').replace(/\s*[\u2013\u2014-]\s*/, ` ${t('a')} `);
 const nDias = v => v === 1 ? t('1 dia') : t('{0} dias', v);
-const noite = m => m < 240 ? m + 1440 : m;
 
 function salvar() {
   try { localStorage.setItem(CHAVE, JSON.stringify(S)); }
@@ -182,7 +181,7 @@ function vMontando() {
 // ---------- dia ----------
 function vDia(d) {
   const eh = d === hoje(), x = ver(d), tt = totais(d), hs = horasDia(d);
-  const prox = eh ? tt.refs.findIndex(r => !r.g.ok) : -1;
+  const prox = eh ? tt.refs.findIndex(r => !r.g.ok) : -1, corte = Math.max(0, hs[0] % 1440 - 120), noite = m => m < corte ? m + 1440 : m;
   const linhas = tt.refs.map((r, i) => {
     const hr = r.g.ok && r.g.at ? r.g.at : L.emHora(hs[i]);
     return { m: noite(L.emMin(hr)), h: `<div class="ln ref${r.g.ok ? ' feita' : ''}${i === prox ? ' prox' : ''}"><a href="#/refeicao/${d}/${r.id}"><span class="hr">${hr}</span><span class="gr"><b>${t(r.nome)}</b><small>${t(r.res)}</small></span></a><button class="ck" data-a="marcar" data-d="${d}" data-id="${r.id}" aria-pressed="${!!r.g.ok}" aria-label="${t(r.g.ok ? 'Desmarcar {0}' : 'Marcar {0} como feita', t(r.nome))}">${ic(I.check, 16, 2.2)}</button></div>` };
@@ -484,7 +483,7 @@ function checarMarco() {
 }
 function marcar(d, id, vai) {
   const g = reg(d, id); g.ok = vai ?? !g.ok;
-  if (g.ok && !g.at) { const pl = horasDia(d)[PLANO.refeicoes.findIndex(r => r.id === id)]; g.at = d === hoje() && Math.abs(L.emMin(agora()) - pl) <= 120 ? agora() : L.emHora(pl); }
+  if (g.ok && !g.at) { const pl = horasDia(d)[PLANO.refeicoes.findIndex(r => r.id === id)]; g.at = d === hoje() && Math.abs(L.emMin(agora()) - pl % 1440) <= 120 ? agora() : L.emHora(pl); }
   if (g.ok) checarMarco();
   salvar();
 }
@@ -502,7 +501,9 @@ const A = {
   treino(el) { U.manha.tr = el.dataset.k === '1'; render(); },
   montar() {
     const M = U.manha, d = dia(hoje()), ta = M.tr ? (M.ta || L.emHora(M.ac + 630)) : null;
-    Object.assign(d, { acordou: L.emHora(M.ac), treino: M.tr, treinoAt: ta, h: L.horarios(M.ac, ta ? L.emMin(ta) : null), perguntado: true });
+    // treino depois da meia-noite conta no mesmo dia; treino antes de acordar não mexe nos horários
+    let tm = ta ? L.emMin(ta) : null; if (tm != null && tm < M.ac) tm = tm + 1440 <= M.ac + 900 ? tm + 1440 : null;
+    Object.assign(d, { acordou: L.emHora(M.ac), treino: M.tr, treinoAt: ta, h: L.horarios(M.ac, tm), perguntado: true });
     const kg = lerPeso(M.peso); if (kg) d.peso = kg;
     salvar(); U.montando = true; U.manha = null; render();
   },

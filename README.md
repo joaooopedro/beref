@@ -31,7 +31,7 @@ python3 -m http.server 8765
 
 ## Mudar a dieta
 
-Editar `PLANO` em `dados.js`, subir `versao` e `data`, trocar o nome do cache em `sw.js` e publicar.
+Editar `PLANO` em `dados.js`, subir `versao` e `data` e publicar. O app instalado pega a versão nova na segunda abertura com internet.
 Frase nova precisa de tradução em `EN` e `ES` no mesmo arquivo; `node teste.mjs` avisa o que faltou.
 
 ## Teste

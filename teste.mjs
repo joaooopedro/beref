@@ -11,6 +11,8 @@ assert.equal(h(L.horarios(420, 570)), '07:30 11:15 13:45 16:15 19:15 22:00', 'tr
 assert.equal(h(L.horarios(420, 1260)), '07:30 10:00 13:00 16:00 19:30 22:45', 'treino à noite');
 for (const t of [null, 400, 570, 900, 1050, 1260, 1400]) { const x = L.horarios(420, t); assert.ok(x.every((v, i) => !i || v - x[i - 1] >= 120), `intervalo curto com treino ${t}`); }
 
+{ const x = L.horarios(840, 1470); assert.ok(x.every((v, i) => !i || v - x[i - 1] >= 120), 'acordar às 14:00 com treino depois da meia-noite'); assert.equal(h(x), '14:30 17:00 20:00 23:00 02:15 05:00'); }
+
 const c = { '2026-11-28': 6, '2026-11-29': 4, '2026-11-30': 5, '2026-12-01': 3, '2026-12-02': 4 };
 assert.deepEqual(L.sequencia(c, '2026-12-02'), { atual: 1, melhor: 3, hojeConta: true, desde: '2026-12-02' });
 assert.deepEqual(L.sequencia(c, '2026-11-30'), { atual: 3, melhor: 3, hojeConta: true, desde: '2026-11-28' });
