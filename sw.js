@@ -1,7 +1,7 @@
 // Abre sem internet: responde do que está guardado. A cada abertura busca o conjunto inteiro de novo
 // e só troca se todos os arquivos vieram, para nunca misturar versão nova com antiga. A versão nova aparece na abertura seguinte.
 const CACHE = 'beref-v1';
-const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'dados.js', 'logica.js', 'manifest.webmanifest', 'icone.svg', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
+const ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'dados.js', 'logica.js', 'manifest.webmanifest', 'icone.svg', 'icone-180.png', 'icone-192.png', 'icone-512.png', 'perfil.jpg'];
 async function atualizar() {
   const rs = await Promise.all(ARQUIVOS.map(a => fetch(a, { cache: 'no-cache' })));
   if (!rs.every(r => r.ok)) return;

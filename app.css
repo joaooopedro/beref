@@ -191,6 +191,20 @@ button.ck::after{content:'';position:absolute;inset:-10px}
 .folha .ln{min-height:52px}
 .folha small{font-size:13px;line-height:17px;color:var(--ink2)}
 
+/* entrada e conta */
+.entrar{justify-content:center;align-items:center;text-align:center}
+.entrar form{width:100%;max-width:320px;display:flex;flex-direction:column;align-items:center;margin-bottom:10vh}
+.marca{margin:0 0 36px;display:inline-flex;align-items:center;gap:6px;font:500 17px var(--serif);color:var(--ink2)}
+.avatar{width:120px;height:120px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 3px var(--bg),0 0 0 4.5px var(--hair),0 12px 30px var(--s2)}
+.avatar.m{width:72px;height:72px;margin-bottom:20px}
+.avatar.p{width:36px;height:36px;box-shadow:none}
+.entrar h1{margin-top:20px}
+.entrar .campo{width:100%;margin-top:28px}
+.entrar .campo input{letter-spacing:.08em}
+.entrar .campo input::placeholder{letter-spacing:0}
+.erro{min-height:20px;margin:10px 0 6px;font-size:14px;line-height:20px;color:color-mix(in srgb,#C0392B 78%,var(--ink))}
+.entrar .bt{width:100%}
+
 /* primeira abertura e manhã */
 .prog{display:flex;align-items:center;gap:8px;margin:12px 0 28px}
 .prog i{flex:1;height:3px;border-radius:2px;background:var(--tint)}

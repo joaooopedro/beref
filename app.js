@@ -1,10 +1,11 @@
-import { PLANO, LIQUIDA, EXTRAS, AJUSTES, TEMAS, DIC } from './dados.js';
+import { PLANO, LIQUIDA, EXTRAS, AJUSTES, TEMAS, CONTA, DIC } from './dados.js';
 import * as L from './logica.js';
 
 const CHAVE = 'beref', MARCOS = [3, 7, 14, 21, 30], MIN = 4, KCAL_KG = 7700;
-const novo = () => ({ v: 1, lang: null, tema: 'salvia', modo: 'auto', pronto: false, inicio: null, semInstalar: false, dias: {}, marcos: [] });
+const novo = () => ({ v: 1, lang: null, tema: 'salvia', modo: 'auto', pronto: false, inicio: null, semInstalar: false, perfil: null, dias: {}, marcos: [] });
 let S = novo(); // o estado guardado entra no fim do arquivo, depois de limpar()
-const U = { passo: 1, manha: null, montando: false, marco: null, aberto: null, extra: null, tela: '' };
+let livre = false; try { livre = sessionStorage.getItem(CHAVE + '-livre') === '1'; } catch { /* sem sessão: pede a senha a cada abertura */ }
+const U = { livre, perfil: null, passo: 1, manha: null, montando: false, marco: null, aberto: null, extra: null, tela: '' };
 
 // ---------- base ----------
 const $ = s => document.querySelector(s);
@@ -43,6 +44,9 @@ const ultimo = k => Object.keys(S.dias).sort().reverse().map(d => S.dias[d][k]).
 const contagens = () => Object.fromEntries(Object.entries(S.dias).map(([d, x]) => [d, Object.values(x.ref).filter(g => g.ok).length]));
 const pesos = () => Object.entries(S.dias).filter(([, x]) => x.peso).map(([d, x]) => [d, x.peso]).sort();
 const valeDia = d => d <= hoje() && d >= (S.inicio || hoje());
+const lerIdade = v => { const i = parseInt(v, 10); return i >= 10 && i <= 100 ? i : null; };
+// gasto do dia pela fórmula de Mifflin-St Jeor com o peso mais recente; sem perfil, vale o número do plano
+const gasto = () => { const p = S.perfil, kg = ultimo('peso') || p?.peso; return p && kg ? Math.round((10 * kg + 6.25 * CONTA.altura - 5 * p.idade - 161) * PLANO.fator / 10) * 10 : PLANO.gasto; };
 const lerPeso = v => { const kg = parseFloat(String(v).replace(',', '.')); return kg > 20 && kg < 300 ? Math.round(kg * 10) / 10 : null; };
 
 function refDia(d, r) {
@@ -61,7 +65,7 @@ function totais(d) {
 }
 const estado = tt => {
   if (!tt.total) return t('Dia sem registro');
-  const s = tt.total - PLANO.gasto;
+  const s = tt.total - gasto();
   return s >= 150 ? t('No ritmo para ganhar peso') : s <= -150 ? t('Abaixo do que você gasta') : t('No empate com o que você gasta');
 };
 const nomeExtra = e => (e.qtd > 1 ? e.qtd + ' ' : '') + esc(t(e.nome));
@@ -112,25 +116,46 @@ const arco = (r, de, ate, cor, w) => { const c = 2 * Math.PI * r, a = Math.max(0
 const temas = () => `<div class="temas" role="radiogroup" aria-label="${t('Tema')}">${TEMAS.map(([k, nome, c1, c2]) => `<button role="radio" aria-checked="${k === S.tema}" aria-label="${t(nome)}" data-a="tema" data-k="${k}" style="--a:${c1};--b:${c2}"></button>`).join('')}</div>`;
 const MODOS = [['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Automático']];
 
+// ---------- entrada ----------
+function vEntrar() {
+  return `<main class="tela cheia entrar"><form data-f="entrar"><p class="marca">${ic(I.ramo, 18)}beREF</p><img class="avatar" src="${CONTA.foto}" alt="" width="120" height="120"><h1>${esc(CONTA.nome)}</h1>
+<label class="campo vidro">${ic(I.lock, 18)}<input id="senha" type="password" inputmode="numeric" autocomplete="current-password" placeholder="${t('Senha')}" aria-label="${t('Senha')}" aria-describedby="erro"></label>
+<p class="erro" id="erro" role="alert"></p><button class="bt prim" id="eb">${t('Entrar')}</button></form></main>`;
+}
+async function confere(senha) {
+  const e = new TextEncoder(), k = await crypto.subtle.importKey('raw', e.encode(senha), 'PBKDF2', false, ['deriveBits']);
+  const b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: e.encode(CONTA.sal), iterations: CONTA.voltas }, k, 256);
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('') === CONTA.hash;
+}
+
 // ---------- primeira abertura ----------
+const prog = k => `<div class="prog">${[1, 2, 3].map(i => `<i${i <= k ? ' class="on"' : ''}></i>`).join('')}<span>${t('{0} de {1}', k, 3)}</span></div>`;
+const perfilOk = () => !!(U.perfil && lerIdade(U.perfil.idade) && lerPeso(U.perfil.peso));
+function vPerfil() {
+  const P = U.perfil ||= { idade: S.perfil?.idade ? String(S.perfil.idade) : '', peso: S.perfil?.peso ? n(S.perfil.peso, 1) : '' };
+  return `<main class="tela cheia">${prog(3)}<img class="avatar m" src="${CONTA.foto}" alt="" width="72" height="72"><h1>${t('Bem-vinda, {0}', esc(CONTA.nome))}</h1><p class="sub">${t('Idade e peso ajustam a conta do que você gasta por dia')}</p>
+<div class="vidro painel"><label class="ln">${ic(I.mes)}<span class="gr">${t('Idade')}</span><input class="ti" inputmode="numeric" data-c="idade" data-vivo placeholder="0" value="${esc(P.idade)}" aria-label="${t('Idade')}"><span class="un">${t('anos')}</span></label>
+<label class="ln">${ic(I.subida)}<span class="gr">${t('Peso')}</span><input class="ti" inputmode="decimal" data-c="pesoPerfil" data-vivo placeholder="0,0" value="${esc(P.peso)}" aria-label="${t('Peso')}"><span class="un">kg</span></label></div>
+<div class="pe dupla"><button class="bt sec vidro alto" data-a="passo" data-k="2">${t('Voltar')}</button><button class="bt prim" id="pb" data-a="comecar"${perfilOk() ? '' : ' disabled'}>${t('Começar')}</button></div></main>`;
+}
 function vIdioma() {
   const at = S.lang || (navigator.language || 'pt').slice(0, 2);
   const sel = LINGUAS.some(l => l[0] === at) ? at : 'pt';
   S.lang = sel;
-  return `<main class="tela cheia"><div class="prog"><i class="on"></i><i></i><span>${t('{0} de {1}', 1, 2)}</span></div>
+  return `<main class="tela cheia">${prog(1)}
 <h1>${t('Escolha o idioma')}</h1><p class="sub">${sel === 'en' ? 'Escolha o idioma' : 'Choose your language'}</p>
 <div class="linguas" role="radiogroup">${LINGUAS.map(([k, l]) => `<button role="radio" aria-checked="${k === sel}" data-a="lang" data-k="${k}">${bandeira(k)}<span>${l}</span></button>`).join('')}</div>
 <div class="pe"><button class="bt prim" data-a="passo" data-k="2">${t('Continuar')}</button></div></main>`;
 }
 function vAparencia() {
   const nome = TEMAS.find(x => x[0] === S.tema)[1];
-  return `<main class="tela cheia"><div class="prog"><i class="on"></i><i class="on"></i><span>${t('{0} de {1}', 2, 2)}</span></div>
+  return `<main class="tela cheia">${prog(2)}
 <h1>${t('Escolha a aparência')}</h1><p class="sub">${t('Dá para trocar depois em Ajustes')}</p>
 <h2>${t('Tema')}<span class="h2v">${t(nome)}</span></h2>${temas()}
 <h2>${t('Modo')}</h2>${segm('modo', S.modo, MODOS)}
 <div class="vidro painel amostra" aria-hidden="true"><div class="ln ref feita"><a><span class="hr">07:30</span><span class="gr"><b>${t('Vitamina')}</b><small>${t('Banana, morango e aveia')}</small></span></a><span class="ck" aria-pressed="true">${ic(I.check, 16, 2.2)}</span></div>
 <div class="ln ref prox"><a><span class="hr">10:00</span><span class="gr"><b>${t('Lanche da manhã')}</b><small>${t('Pão francês com ovos mexidos')}</small></span></a><span class="ck"></span></div></div>
-<div class="pe dupla"><button class="bt sec vidro alto" data-a="passo" data-k="1">${t('Voltar')}</button><button class="bt prim" data-a="comecar">${t('Começar')}</button></div></main>`;
+<div class="pe dupla"><button class="bt sec vidro alto" data-a="passo" data-k="1">${t('Voltar')}</button><button class="bt prim" data-a="passo" data-k="3">${t('Continuar')}</button></div></main>`;
 }
 
 // ---------- instalar no iPhone ----------
@@ -164,7 +189,7 @@ function vManha() {
 <div class="vidro painel">
 <div class="ln">${ic(I.treino)}<span class="gr">${t('Treino')}</span>${segm('treino', M.tr ? '1' : '0', [['0', 'Sem treino'], ['1', 'Com treino']])}</div>
 ${M.tr ? `<label class="ln">${ic(I.hora)}<span class="gr">${t('Horário do treino')}</span><input class="hi" type="time" id="ta" data-c="treinoAt" value="${M.ta || L.emHora(M.ac + 630)}"></label>` : ''}
-<label class="ln">${ic(I.subida)}<span class="gr">${t('Peso em jejum')}</span><input class="ti" inputmode="decimal" data-c="peso" data-vivo placeholder="${up ? n(up, 1) : '0,0'}" value="${esc(M.peso)}" aria-label="${t('Peso em jejum')}"><span class="un">kg</span></label>
+<label class="ln">${ic(I.subida)}<span class="gr">${t('Peso em jejum')}</span><input class="ti" inputmode="decimal" data-c="peso" data-vivo placeholder="${up || S.perfil?.peso ? n(up || S.perfil.peso, 1) : '0,0'}" value="${esc(M.peso)}" aria-label="${t('Peso em jejum')}"><span class="un">kg</span></label>
 </div>
 <div class="pe"><button class="bt prim" data-a="montar">${t('Montar meu dia')}</button><button class="elo2" data-a="pular">${t('Agora não, só quero olhar')}</button></div></main>`;
 }
@@ -244,22 +269,22 @@ ${X.outro ? `<div class="vidro painel"><label class="ln"><span class="gr"><input
 // ---------- resumo do dia ----------
 function vResumo(d) {
   if (!/^\d{4}-\d\d-\d\d$/.test(d || '')) d = hoje();
-  const tt = totais(d), x = ver(d), saldo = tt.total - PLANO.gasto, pend = tt.refs.filter(r => !r.g.ok);
+  const tt = totais(d), x = ver(d), saldo = tt.total - gasto(), pend = tt.refs.filter(r => !r.g.ok);
   const frase = !tt.total ? t('Nada marcado neste dia')
     : t(tt.pend ? (saldo >= 0 ? 'Com o que falta do plano, o dia fecha em {0} kcal, {1} acima do que você gasta' : 'Com o que falta do plano, o dia fecha em {0} kcal, {1} abaixo do que você gasta')
       : (saldo >= 0 ? 'O dia fechou em {0} kcal, {1} acima do que você gasta' : 'O dia fechou em {0} kcal, {1} abaixo do que você gasta'), n(tt.total), n(Math.abs(saldo)));
-  const esc_ = Math.max(tt.total, PLANO.gasto, 1); let a = 0, arcos = '';
+  const esc_ = Math.max(tt.total, gasto(), 1); let a = 0, arcos = '';
   for (const r of tt.refs.filter(r => r.g.ok)) { arcos += arco(88, a, a + r.kcal / esc_, 'var(--acc)', 18); a += r.kcal / esc_; }
   if (tt.extra) { arcos += arco(88, a, a + tt.extra / esc_, 'var(--ink)', 18); a += tt.extra / esc_; }
   if (d >= hoje()) for (const r of pend) { arcos += arco(88, a, a + r.kcal / esc_, 'var(--tint)', 18); a += r.kcal / esc_; }
   const m7 = L.media7(pesos(), d);
   return `<main class="tela"><header class="topo">${volta()}</header><h1>${estado(tt)}</h1><p class="sub">${frase}</p>
-<div class="vidro painel pad"><div class="anelg"><svg viewBox="-110 -110 220 220" width="220" height="220" role="img" aria-label="${t('{0} de {1} kcal', n(tt.comido), n(tt.total))}"><g transform="rotate(-90)"><circle r="88" fill="none" stroke="var(--tom)" stroke-width="18"/>${arcos}<path d="M96 0h18" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" transform="rotate(${PLANO.gasto / esc_ * 360})"/></g></svg>
+<div class="vidro painel pad"><div class="anelg"><svg viewBox="-110 -110 220 220" width="220" height="220" role="img" aria-label="${t('{0} de {1} kcal', n(tt.comido), n(tt.total))}"><g transform="rotate(-90)"><circle r="88" fill="none" stroke="var(--tom)" stroke-width="18"/>${arcos}<path d="M96 0h18" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" transform="rotate(${gasto() / esc_ * 360})"/></g></svg>
 <div class="meio"><b>${n(tt.comido)}</b><span>${t('de {0} kcal', n(tt.total))}</span></div></div>
 <div class="leg">${par(`<i class="mk" style="background:var(--acc)"></i>${t('Refeições feitas, {0} de {1}', tt.nf, 6)}`, `${n(tt.feito)} kcal`)}
 ${tt.extra ? par(`<i class="mk" style="background:var(--ink)"></i>${x.ext.length === 1 ? t('Extra, {0}', nomeExtra(x.ext[0])) : t('Extras, {0} itens', x.ext.length)}`, `${n(tt.extra)} kcal`) : ''}
 ${tt.pend ? par(`<i class="mk" style="background:var(--tint)"></i>${t('Falta no plano')}`, `${n(tt.pend)} kcal`) : ''}
-${par(`<i class="mk tr"></i>${t('Gasto do dia')}`, `${n(PLANO.gasto)} kcal`)}</div></div>
+${par(`<i class="mk tr"></i>${t('Gasto do dia')}`, `${n(gasto())} kcal`)}</div></div>
 <div class="ln solta alta">${ic(I.prot)}<span class="gr">${t('Proteína')}</span><b>${t('{0} de {1} g', n(tt.prot), n(tt.protMeta))}</b></div><div class="trilho"><i style="width:${Math.min(100, tt.prot / tt.protMeta * 100)}%"></i></div>
 <a class="ln solta alta" href="#/peso">${ic(I.subida)}<span class="gr">${t('Peso, média de 7 dias')}</span><b>${m7 ? `${n(m7, 1)} kg` : t('sem pesagem')}</b>${ic(I.dir, 16)}</a></main>`;
 }
@@ -312,10 +337,10 @@ ${r ? `<a class="ln solta alta" href="#/peso"><span class="gr serifa">${t('No ri
 // ---------- estimativa de peso ----------
 function vPeso() {
   const h = hoje(), ps = pesos(), r = L.ritmo(ps, h), x0 = ver(h);
-  const plano = (PLANO.refeicoes.reduce((s, x) => s + x.kcal + x.itens.reduce((a, i) => a + (i.f2 ? i.kcal : 0), 0), 0) - PLANO.gasto) * 7 / KCAL_KG;
+  const plano = (PLANO.refeicoes.reduce((s, x) => s + x.kcal + x.itens.reduce((a, i) => a + (i.f2 ? i.kcal : 0), 0), 0) - gasto()) * 7 / KCAL_KG;
   const campo = `<label class="ln solta">${ic(I.subida)}<span class="gr">${t('Peso de hoje')}</span><input class="ti" inputmode="decimal" data-c="pesoHoje" placeholder="0,0" value="${x0.peso ? n(x0.peso, 1) : ''}" aria-label="${t('Peso de hoje')}"><span class="un">kg</span></label>`;
   if (!r) {
-    const com = Object.keys(S.dias).filter(d => d < h).map(d => totais(d).comido).filter(Boolean), kc = com.length >= 3 ? (com.reduce((a, b) => a + b, 0) / com.length - PLANO.gasto) * 7 / KCAL_KG : null;
+    const com = Object.keys(S.dias).filter(d => d < h).map(d => totais(d).comido).filter(Boolean), kc = com.length >= 3 ? (com.reduce((a, b) => a + b, 0) / com.length - gasto()) * 7 / KCAL_KG : null;
     return `<main class="tela"><header class="topo">${volta()}</header><h1>${t('Estimativa de peso')}</h1><p class="sub">${t('Faltam pesagens. Anote o peso ao acordar em 4 dias ao longo de uma semana e a estimativa aparece aqui')}</p>
 <div class="vidro painel">${campo}</div>${par(t('Pesagens até aqui'), String(ps.length))}
 ${kc != null ? par(t('Pela comida anotada'), `${sinal(kc, 2)} kg`, t('por semana')) : ''}${par(t('Com o plano completo todo dia'), `${sinal(plano, 2)} kg`, t('por semana'))}</main>`;
@@ -381,10 +406,13 @@ function vConfig() {
   const row = (i, rot, dir) => `<div class="ln">${ic(i)}<span class="gr">${t(rot)}</span>${dir}</div>`, val = x => `<span class="vl2">${x}</span>`;
   const tm = TEMAS.find(x => x[0] === S.tema);
   return `<main class="tela"><header class="topo">${volta()}</header><h1>${t('Ajustes')}</h1>
+<h2>${t('Conta')}</h2><div class="vidro painel"><div class="ln"><img class="avatar p" src="${CONTA.foto}" alt="" width="36" height="36"><b class="gr">${esc(CONTA.nome)}</b></div>
+<label class="ln">${ic(I.mes)}<span class="gr">${t('Idade')}</span><input class="ti" inputmode="numeric" data-c="idadeConta" placeholder="0" value="${S.perfil?.idade || ''}" aria-label="${t('Idade')}"><span class="un">${t('anos')}</span></label>
+<button class="ln" data-a="bloquear">${ic(I.lock)}<span class="gr">${t('Bloquear agora')}</span></button></div>
 <h2>${t('Aparência')}</h2><div class="vidro painel"><div class="ln col2">${ic(I.tema)}<span class="gr">${t('Tema')}</span>${val(t(tm[1]))}</div><div class="ln sem-l">${temas()}</div>
 ${row(I.sol, 'Modo', segm('modo', S.modo, [['claro', 'Claro'], ['escuro', 'Escuro'], ['auto', 'Auto']]))}
 <label class="ln">${ic(I.globo)}<span class="gr">${t('Idioma')}</span>${bandeira(S.lang, 22)}<select class="sl" data-c="idioma" aria-label="${t('Idioma')}">${LINGUAS.map(([k, l]) => `<option value="${k}"${k === S.lang ? ' selected' : ''}>${l}</option>`).join('')}</select></label></div>
-<h2>${t('Plano')}</h2><div class="vidro painel">${row(I.hoje, 'Dieta', val(t('Versão {0}, {1}', PLANO.versao, dataCurta(PLANO.data))))}${row(I.kcal, 'Meta do dia', val(`${n(totais(hoje()).plano)} kcal`))}${row(I.treino, 'Gasto estimado', val(`${n(PLANO.gasto)} kcal`))}${row(I.ramo, 'Sequência conta com', val(t('{0} refeições', MIN)))}</div>
+<h2>${t('Plano')}</h2><div class="vidro painel">${row(I.hoje, 'Dieta', val(t('Versão {0}, {1}', PLANO.versao, dataCurta(PLANO.data))))}${row(I.kcal, 'Meta do dia', val(`${n(totais(hoje()).plano)} kcal`))}${row(I.treino, 'Gasto estimado', val(`${n(gasto())} kcal`))}${row(I.ramo, 'Sequência conta com', val(t('{0} refeições', MIN)))}</div>
 <h2>${t('Aparelho')}</h2><div class="vidro painel"><a class="ln" href="#/instalar">${ic(I.celular)}<span class="gr">${t('Instalar no iPhone')}</span>${val(instalado() ? t('Instalado') : t('Ver como'))}${ic(I.dir, 16)}</a></div>
 <h2>${t('Dados')}</h2><div class="vidro painel"><button class="ln" data-a="exportar">${ic(I.enviar)}<span class="gr">${t('Guardar uma cópia')}</span>${ic(I.dir, 16)}</button>
 <label class="ln">${ic(I.pasta)}<span class="gr">${t('Restaurar de uma cópia')}</span>${ic(I.dir, 16)}<input type="file" accept="application/json,.json" hidden data-c="importar"></label>
@@ -420,6 +448,7 @@ function limpar(o) {
     if (x.perguntado === true) y.perguntado = true;
     const kg = lerPeso(x.peso); if (kg) y.peso = kg;
   }
+  if (obj(o.perfil) && lerIdade(o.perfil.idade)) s.perfil = { idade: lerIdade(o.perfil.idade), peso: lerPeso(o.perfil.peso) };
   s.inicio = DATA.test(o.inicio) ? o.inicio : s.pronto ? Object.keys(s.dias).sort()[0] || hoje() : null;
   return s;
 }
@@ -439,7 +468,8 @@ function render() {
   const r = rota(), h = hoje();
   let html, tela = r.v + (r.a || '') + (r.b || ''), pos;
   if (iphone() && !instalado() && !S.semInstalar) html = vInstalar(true), tela = 'porta';
-  else if (!S.pronto) html = U.passo === 2 ? vAparencia() : vIdioma(), tela = 'ini' + U.passo;
+  else if (!U.livre) html = vEntrar(), tela = 'entrar';
+  else if (!S.pronto) html = U.passo === 3 ? vPerfil() : U.passo === 2 ? vAparencia() : vIdioma(), tela = 'ini' + U.passo;
   else if (U.marco) html = vMarco(U.marco), tela = 'marco';
   else if (U.montando) html = vMontando(), tela = 'montando';
   else if (r.v === 'manha' || (!r.v && !ver(h).perguntado)) html = vManha(), tela = 'manha', pos = posManha;
@@ -495,7 +525,12 @@ const A = {
   passo(el) { U.passo = +el.dataset.k; render(); },
   tema(el) { S.tema = el.dataset.k; salvar(); render(); },
   modo(el) { S.modo = el.dataset.k; salvar(); render(); },
-  comecar() { S.pronto = true; S.inicio ||= hoje(); salvar(); navigator.storage?.persist?.(); ir('#/'); },
+  comecar() {
+    if (!perfilOk()) return;
+    S.perfil = { idade: lerIdade(U.perfil.idade), peso: lerPeso(U.perfil.peso) }; U.perfil = null;
+    S.pronto = true; S.inicio ||= hoje(); salvar(); navigator.storage?.persist?.(); ir('#/');
+  },
+  bloquear() { U.livre = false; try { sessionStorage.removeItem(CHAVE + '-livre'); } catch { /* sem sessão */ } render(); },
   semInstalar() { S.semInstalar = true; salvar(); render(); },
   async copiar(el) { try { await navigator.clipboard.writeText(location.origin + location.pathname); el.textContent = t('Endereço copiado'); } catch { prompt(t('Copie o endereço'), location.origin + location.pathname); } },
   treino(el) { U.manha.tr = el.dataset.k === '1'; render(); },
@@ -546,6 +581,9 @@ const C = {
   outroNome(el) { U.extra.outro.nome = el.value; atualizaExtra(); },
   outroKcal(el) { U.extra.outro.kcal = el.value; atualizaExtra(); },
   idioma(el) { S.lang = el.value; salvar(); render(); },
+  idade(el) { U.perfil.idade = el.value; $('#pb').disabled = !perfilOk(); },
+  pesoPerfil(el) { U.perfil.peso = el.value; $('#pb').disabled = !perfilOk(); },
+  idadeConta(el) { const i = lerIdade(el.value); if (i) { S.perfil = { peso: null, ...S.perfil, idade: i }; salvar(); } render(); },
   async importar(el) {
     const arq = el.files[0]; el.value = ''; if (!arq) return;
     try {
@@ -563,7 +601,21 @@ document.addEventListener('change', e => { const el = e.target.closest('[data-c]
 document.addEventListener('input', e => { const el = e.target.closest('[data-vivo]'); if (el) C[el.dataset.c]?.(el); });
 addEventListener('hashchange', render);
 mq.addEventListener('change', render);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !document.activeElement?.matches('input,textarea,select')) render(); });
+document.addEventListener('submit', async e => {
+  e.preventDefault(); if (e.target.dataset.f !== 'entrar') return;
+  const i = $('#senha'), b = $('#eb'); if (!i.value) return i.focus();
+  b.disabled = true; let ok = false;
+  try { ok = await confere(i.value); } catch { /* sem crypto: fica trancado */ }
+  if (ok) { try { sessionStorage.setItem(CHAVE + '-livre', '1'); } catch { /* sem sessão */ } U.livre = true; return render(); }
+  b.disabled = false; i.value = ''; $('#erro').textContent = t('Senha incorreta. Tente de novo'); i.focus();
+});
+// volta a pedir a senha depois de 10 minutos fora do app
+let saiu = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { saiu = Date.now(); return; }
+  if (U.livre && saiu && Date.now() - saiu > 6e5) return A.bloquear();
+  if (!document.activeElement?.matches('input,textarea,select')) render();
+});
 try { S = limpar(JSON.parse(localStorage.getItem(CHAVE))); } catch { /* estado ilegível: começa do zero */ }
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
 render();

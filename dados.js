@@ -16,7 +16,7 @@ const PRATO = {
 };
 
 export const PLANO = {
-  versao: 1, data: '2026-12-02', gasto: 2030, fase2: 14,
+  versao: 1, data: '2026-12-02', gasto: 2030, fator: 1.5, fase2: 14,
   refeicoes: [
     {
       id: 'vitamina', nome: 'Vitamina', kcal: 350, prot: 13, min: 5, res: 'Banana, morango e aveia',
@@ -79,6 +79,10 @@ export const AJUSTES = {
   vitamina: 'Deixar a fruta congelada na véspera', 'lanche-manha': 'Cozinhar os ovos na véspera', almoco: 'Fazer a carne para 3 dias no domingo',
   'lanche-tarde': 'Levar o iogurte e a granola na bolsa', jantar: 'Separar o prato do jantar junto com o almoço', ceia: 'Deixar a ceia pronta antes das 21:00',
 };
+
+// A conta única do app. A senha não fica aqui: só o resultado de PBKDF2-SHA256 (sal e voltas abaixo).
+// É uma tranca contra olhar curioso no aparelho, não proteção de dado: tudo roda e fica guardado no próprio iPhone.
+export const CONTA = { nome: 'Isadora', foto: 'perfil.jpg', altura: 170, sal: 'ed66ae92e7d289685525ae8240800a34', voltas: 310000, hash: '012db86f65a818f6abe1cfea31bd04a3339f500134fc3416ad330f432a7780df' };
 
 // chave, nome, cor de ação no claro, cor de ação no escuro
 export const TEMAS = [
@@ -152,6 +156,8 @@ const EN = {
   'Não deu para ler a foto. Tente outra.': 'Could not read the photo. Try another one.', 'Apagar a foto deste prato?': 'Delete the photo of this plate?',
   'Apagar todas as refeições, pesagens, anotações e fotos deste aparelho? Não dá para desfazer.': 'Delete all meals, weigh ins, notes and photos from this device? This cannot be undone.',
   'Trocar o que está neste aparelho pelo que está na cópia?': 'Replace what is on this device with what is in the copy?', 'Este arquivo não é uma cópia do beREF.': 'This file is not a beREF copy.',
+  'Entrar': 'Sign in', 'Senha': 'Password', 'Senha incorreta. Tente de novo': 'Wrong password. Try again', 'Bem-vinda, {0}': 'Welcome, {0}',
+  'Idade e peso ajustam a conta do que você gasta por dia': 'Age and weight adjust the estimate of what you burn each day', 'Idade': 'Age', 'anos': 'years', 'Peso': 'Weight', 'Conta': 'Account', 'Bloquear agora': 'Lock now',
   // plano
   'Vitamina': 'Smoothie', 'Lanche da manhã': 'Morning snack', 'Almoço': 'Lunch', 'Lanche da tarde': 'Afternoon snack', 'Jantar': 'Dinner', 'Ceia': 'Late snack',
   'Banana, morango e aveia': 'Banana, strawberry and oats', 'Pão francês com ovos mexidos': 'Bread roll with scrambled eggs', 'Arroz, feijão, carne e legumes': 'Rice, beans, meat and vegetables',
@@ -244,6 +250,8 @@ const ES = {
   'Não deu para ler a foto. Tente outra.': 'No se pudo leer la foto. Prueba con otra.', 'Apagar a foto deste prato?': '¿Borrar la foto de este plato?',
   'Apagar todas as refeições, pesagens, anotações e fotos deste aparelho? Não dá para desfazer.': '¿Borrar todas las comidas, pesajes, notas y fotos de este dispositivo? No se puede deshacer.',
   'Trocar o que está neste aparelho pelo que está na cópia?': '¿Cambiar lo que hay en este dispositivo por lo que hay en la copia?', 'Este arquivo não é uma cópia do beREF.': 'Este archivo no es una copia de beREF.',
+  'Entrar': 'Entrar', 'Senha': 'Contraseña', 'Senha incorreta. Tente de novo': 'Contraseña incorrecta. Intenta de nuevo', 'Bem-vinda, {0}': 'Bienvenida, {0}',
+  'Idade e peso ajustam a conta do que você gasta por dia': 'Edad y peso ajustan el cálculo de lo que gastas por día', 'Idade': 'Edad', 'anos': 'años', 'Peso': 'Peso', 'Conta': 'Cuenta', 'Bloquear agora': 'Bloquear ahora',
   // plano
   'Vitamina': 'Batido', 'Lanche da manhã': 'Merienda de la mañana', 'Almoço': 'Almuerzo', 'Lanche da tarde': 'Merienda de la tarde', 'Jantar': 'Cena', 'Ceia': 'Colación de noche',
   'Banana, morango e aveia': 'Banana, fresa y avena', 'Pão francês com ovos mexidos': 'Pan con huevos revueltos', 'Arroz, feijão, carne e legumes': 'Arroz, frijoles, carne y verduras',
